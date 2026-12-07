@@ -174,6 +174,58 @@ test('mobile recent selection opens the note then collapses the drawer', async (
 	finally { Platform.isMobile = false; }
 });
 
+test('sidebar restore and repeated commands share one recent-files tab and prune late duplicate tabs', async () => {
+	const { app } = fixture();
+	const recent = 'test-recent-files', search = 'test-note-search';
+	const events = new Map(), leaves = new Map(), revealed = [];
+	const started = Promise.withResolvers(), finish = Promise.withResolvers();
+	let ready, active, allocations = 0;
+	const tab = type => ({ detach() {
+		leaves.set(type, leaves.get(type).filter(leaf => leaf !== this));
+		events.get('layout-change')();
+	} });
+	const searchLeaf = tab(search), other = tab('other-history');
+	leaves.set(search, [searchLeaf]);
+	leaves.set('other-history', [other]);
+	app.vault.on = () => ({});
+	app.workspace.on = (name, callback) => { events.set(name, callback); return {}; };
+	app.workspace.onLayoutReady = callback => { ready = callback; };
+	app.workspace.getLeavesOfType = type => leaves.get(type) ?? [];
+	app.workspace.getMostRecentLeaf = () => active;
+	app.workspace.revealLeaf = async leaf => revealed.push(leaf);
+	app.workspace.getLeftLeaf = () => {
+		allocations++;
+		return Object.assign(tab(recent), { async setViewState({ type, active: activate }) {
+			assert.equal(type, recent);
+			assert.equal(activate, false);
+			started.resolve();
+			await finish.promise;
+			leaves.set(type, [...app.workspace.getLeavesOfType(type), this]);
+		} });
+	};
+	const owner = { app, manifest: { id: 'test' }, registerEvent() {}, registerView() {}, addCommand() {} };
+	registerNoteSearch(owner);
+	ready();
+	await started.promise;
+	const clicks = [owner.openRecentFiles(), owner.openRecentFiles()];
+	const restored = tab(recent);
+	active = restored;
+	leaves.set(recent, [restored]);
+	finish.resolve();
+	await Promise.all(clicks);
+	assert.equal(allocations, 1);
+	assert.deepEqual(revealed, [restored, restored]);
+	assert.deepEqual(leaves.get(recent), [restored]);
+	leaves.set(recent, [tab(recent), restored, tab(recent)]);
+	events.get('layout-change')();
+	assert.deepEqual(leaves.get(recent), [restored]);
+	assert.deepEqual(leaves.get(search), [searchLeaf]);
+	assert.deepEqual(leaves.get('other-history'), [other]);
+	restored.detach();
+	assert.deepEqual(leaves.get(recent), []);
+	assert.equal(allocations, 1);
+});
+
 
 test('layout ready adds enabled left tabs once without activating, revealing or overwriting restored views', async () => {
  const {app}=fixture(), leaves=new Map(), created=[], commands=new Map(); let ready, dispose;
