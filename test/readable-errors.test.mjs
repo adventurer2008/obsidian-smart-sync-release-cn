@@ -91,3 +91,14 @@ test('aborted error-body reads stay cancellable and preserve the cancellation re
  assert.equal(cancelled, true);
  assert.match(localizedFailure(controller.signal.reason), /operation stopped/);
 });
+
+test('physical and logical quota errors lead to different remedies', async () => {
+ const limit=5*1024**3;
+ const physical=await requestError(JSON.stringify({code:'PHYSICAL_STORAGE_QUOTA',limit}),413);
+ assert.equal(physical.limit,limit);
+ assert.equal(physical.code,'PHYSICAL_STORAGE_QUOTA');
+ const logical=await requestError(JSON.stringify({code:'LOGICAL_STORAGE_QUOTA',limit}),413);
+ assert.equal(logical.code,'LOGICAL_STORAGE_QUOTA');
+ const invalid=await requestError(JSON.stringify({code:'PHYSICAL_STORAGE_QUOTA',limit}),401);
+ assert.equal(invalid.code,undefined);
+});

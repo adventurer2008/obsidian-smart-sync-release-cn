@@ -109,6 +109,10 @@ const localErrorCodes = new Map([
 	...['Plugin is unloaded', 'Plugin is unloading'].map(message => [message, 'PLUGIN_STOPPED']),
 ]);
 export function localizedFailure(error) {
+	if (edition.edition === 'cn' && ['PHYSICAL_STORAGE_QUOTA','LOGICAL_STORAGE_QUOTA'].includes(error?.code)) {
+		const limit = Number.isSafeInteger(error.limit) && error.limit >= 0 ? ` (${formatStorageSize(error.limit)})` : '';
+		return t('error.'+error.code,{limit});
+	}
 	if (['VAULT_LIMIT_REACHED', 'DEVICE_LIMIT_REACHED'].includes(error?.code)) {
 		if (edition.edition === 'global') {
  const limit = Number.isSafeInteger(error.limit) && error.limit >= 0 ? ` (${new Intl.NumberFormat(locale).format(error.limit)})` : '';
@@ -471,6 +475,19 @@ export const messages = {
 	'device.vaultUsage': '库大小：{size} · 统计 {time}',
 	'device.vaultUsageUnknown': '库大小：暂无数据',
 	'device.vaultUsageHelp': '统计本地笔记和附件的文件大小，不含隐藏配置与缓存；离线设备显示最后上报值。',
+
+
+
+
+
+
+
+
+
+
+
+
+
 	'storage.refresh': '刷新用量与保留策略',
 	'storage.confirmLabel': '清理确认',
 	'storage.confirmChoose': '请选择',
@@ -501,6 +518,11 @@ export const messages = {
 	'overview.moreAccountHelp': '注销账号并删除全部云端数据，原登录密钥将失效',
 	'overview.accountSearch': '已有账号登录、退出当前账号',
 	'billing.openPlans': '选择套餐与开通账号',
+
+
+
+
+
 	'billing.browserHelp': '如果浏览器没有打开，请点击下方链接继续。',
 	'billing.openBrowser': '在浏览器中打开套餐页面',
 	'billing.reopen': '此链接已失效，请关闭后重新点击套餐入口。',
@@ -1050,6 +1072,19 @@ export const englishDraft = {
 	'device.vaultUsageHelp': 'Total local note and attachment file sizes, excluding hidden settings and caches. Offline devices show their last report.',
 	'device.loading': 'Loading devices…',
 	'device.unnamed': 'Name not set',
+
+
+
+
+
+
+
+
+
+
+
+
+
 	'storage.refresh': 'Refresh usage and retention policy',
 	'storage.confirmLabel': 'Cleanup confirmation',
 	'storage.confirmChoose': 'Please select',
@@ -1083,6 +1118,11 @@ export const englishDraft = {
 		'Delete the account and all cloud data; the original login key becomes invalid',
 	'overview.accountSearch': 'Sign in, request access and sign out',
 	'billing.openPlans': 'Choose a plan and open an account',
+
+
+
+
+
 	'billing.browserHelp': 'If your browser did not open, tap the link below to continue.',
 	'billing.openBrowser': 'Open plans in browser',
 	'billing.reopen': 'This link is no longer available. Close this dialog and open your plan again.',
@@ -1763,7 +1803,23 @@ Object.assign(englishDraft, Object.fromEntries(Object.entries(englishEditionFail
  'error.DEVICE_LIMIT_REACHED':'Device limit reached{limit}. Revoke an unused device in device management, or choose a plan with a higher limit, then sign in again.',
  'language.title':'Interface language', 'language.help':'Follow Obsidian or choose a language for this vault on this device. Reload the plugin or restart Obsidian after saving; do not interrupt an active sync.', 'language.auto':'Follow Obsidian', 'language.saved':'Language saved. Reload the plugin or restart Obsidian when synchronization has finished.'
 });
+const chinaHistoryCleanup = {
+	'error.PHYSICAL_STORAGE_QUOTA': "云端实际存储已达到上限{limit}。请前往「管理笔记库」清理历史版本，释放空间后重试。",
+	'error.LOGICAL_STORAGE_QUOTA': "当前文件的逻辑空间已达到上限{limit}。请整理当前文件或升级套餐。清理历史版本不会降低当前文件用量。",
+	'historyCleanup.open': "清理历史版本",
+	'historyCleanup.go': "前往清理",
+	'historyCleanup.days': "清理范围",
+	'historyCleanup.before': "清理 {days} 天前的版本",
+	'historyCleanup.preview': "预览清理",
+	'historyCleanup.estimate': "截止 {date}，预计删除 {revisions} 个历史版本，可回收约 {bytes}。当前版本和回收站保留。",
+	'historyCleanup.confirm': "永久删除这些历史版本",
+	'historyCleanup.result': "已删除 {revisions} 个历史版本，已释放 {bytes}。",
+	'historyCleanup.pending': "约 {bytes} 待后台回收，刷新用量可查看进度。",
+	'historyCleanup.changed': "预览已过期或库里的版本已变化，请重新预览。",
+	'historyCleanup.physical': "云端实际占用 {size}",
+};
 export function t(key, params = {}) {
+ if (edition.edition === 'cn' && owns(chinaHistoryCleanup,key)) return createTranslator(edition.locale,chinaHistoryCleanup)(key,params);
  if (edition.edition !== 'global') return createTranslator(edition.locale, messages)(key,params);
  return createTranslator(locale, locale === 'en' ? englishDraft : catalogs[locale] ?? {}, { fallback: englishDraft })(key,params);
 }

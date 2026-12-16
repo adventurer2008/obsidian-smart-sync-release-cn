@@ -161,6 +161,59 @@ test('reading mode translates only selected note text and closes on settings or 
 	}
 });
 
+test('editing the inline title can translate a selected word without an editor selection', async () => {
+	const containerEl = document.body.createDiv();
+	const heading = containerEl.createDiv({ cls: 'inline-title', text: 'IT work report', attr: { contenteditable: 'true' } });
+	const body = containerEl.createDiv({ text: 'Body text' });
+	let mode = 'source';
+	const { handlers, requests, cleanups } = ownerFixture({ containerEl, file, getMode: () => mode });
+	const originalRect = window.Range.prototype.getBoundingClientRect;
+	window.Range.prototype.getBoundingClientRect = () => ({ width: 52, height: 24, top: 60, right: 150, bottom: 84 });
+	const select = (endNode, endOffset) => {
+		const selection = document.getSelection();
+		const range = document.createRange();
+		range.setStart(heading.firstChild, 8);
+		range.setEnd(endNode, endOffset);
+		selection.removeAllRanges();
+		selection.addRange(range);
+		document.dispatchEvent(new window.Event('selectionchange'));
+	};
+	const trigger = () => document.querySelector('.smart-sync-reading-translation .smart-sync-translation-trigger');
+	try {
+		select(body.firstChild, 4);
+		assert.equal(trigger(), null);
+		select(heading.firstChild, 14);
+		assert.equal(requests.length, 0);
+		trigger().click();
+		assert.deepEqual(requests[0].input, { text: 'report', target: 'zh-Hans', dictionary: true });
+		requests[0].resolve({ translation: '报告' });
+		await tick();
+		assert.equal(document.querySelector('.smart-sync-reading-translation .smart-sync-translation-output').textContent, '报告');
+		assert.equal(heading.textContent, 'IT work report');
+		assert.equal(file.stat.mtime, 1577836800123);
+		handlers.get('file-open')();
+		assert.equal(trigger(), null);
+
+		Platform.isMobile = true;
+		select(heading.firstChild, 14);
+		trigger().click();
+		assert.equal(trigger(), null);
+		assert.equal(requests[1].input.text, 'report');
+		handlers.get('file-open')();
+		assert.equal(requests[1].signal.aborted, true);
+
+		select(heading.firstChild, 14);
+		mode = 'preview';
+		trigger().click();
+		assert.equal(requests.length, 2);
+	} finally {
+		Platform.isMobile = false;
+		cleanups.forEach(cleanup => cleanup());
+		containerEl.remove();
+		window.Range.prototype.getBoundingClientRect = originalRect;
+	}
+});
+
 test('disabling translation closes a pending lookup and hides existing selection controls', async () => {
 	const { owner, handlers, requests, dispose, addMobileAction, refresh } = ownerFixture();
 	const editor = { getSelection: () => 'access' };

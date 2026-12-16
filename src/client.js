@@ -111,6 +111,10 @@ export class ApiFault extends Error {
 	constructor(status, details = {}) {
 		super(`Synchronization service returned HTTP ${status}`);
 		this.status = status;
+		if (status === 413 && ['PHYSICAL_STORAGE_QUOTA','LOGICAL_STORAGE_QUOTA'].includes(details.code)) {
+			this.code = details.code;
+			if (Number.isSafeInteger(details.limit) && details.limit >= 0) this.limit = details.limit;
+		}
 		if ([409, 403].includes(status) && ['VAULT_LIMIT_REACHED', 'DEVICE_LIMIT_REACHED'].includes(details.code)) {
 			this.code = details.code;
 			if (Number.isSafeInteger(details.limit) && details.limit >= 0) this.limit = details.limit;

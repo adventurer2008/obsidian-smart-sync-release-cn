@@ -3167,6 +3167,17 @@ export default class IndependentSync extends Plugin {
 					return;
 				}
 				if (approval && error?.code === 'PLAN_CHANGED') error.reviewRequired = true;
+				if (edition.edition === 'cn' && error?.code === 'PHYSICAL_STORAGE_QUOTA' && diagnosticApi?.workspace && !this.stopped) {
+					const workspace=diagnosticApi.workspace, localId=this.data.localId, origin=this.data.settings.origin;
+					const content=createFragment();
+					content.createEl('p',{text:failureMessage(error)});
+					const button=content.createEl('button',{text:t('historyCleanup.go'),attr:{type:'button'}});
+					button.addEventListener('click',async()=>{
+						if(!this.stopped&&this.data.localId===localId&&this.data.settings.origin===origin&&this.data.settings.workspace===workspace)
+							await this.manageNotebooks(workspace);
+					});
+					new Notice(content,12000);
+				}
 				if (error?.status === 410) await this.detachDeletedNotebook(diagnosticApi?.workspace ?? this.data.settings.workspace);
 				if (error?.code === 'PLAN_CHANGED') {
 					delete this.reviewApprovals[await this.reviewKey()];
@@ -4454,7 +4465,50 @@ export default class IndependentSync extends Plugin {
 		this.setStatus(t('notebooks.deletedStatus'));
 		this.tab?.update();
 	}
-	async manageNotebooks() {
+	showHistoryCleanup(api, workspace, valid, refresh) {
+		const endpoint=`workspaces/${encodeURIComponent(workspace.id)}/maintenance/history`;
+		let days=7, plan, generation=0, closed=false;
+		const live=()=>!closed&&valid();
+		const dialog=new ChoiceWindow(this.app,`${t('historyCleanup.open')} · ${this.workspaceDisplayName(workspace)}`,area=>{
+			const feedback=area.createEl('p',{attr:{role:'status','aria-live':'polite'}});
+			const confirmation=new Setting(area);
+			confirmation.settingEl.hidden=true;
+			new Setting(area).setName(t('historyCleanup.days')).addDropdown(input=>input
+				.addOptions(Object.fromEntries([7,30,60,90].map(value=>[value,t('historyCleanup.before',{days:value})])))
+				.setValue(String(days)).onChange(value=>{
+					days=Number(value); generation++; plan=undefined;
+					feedback.setText(''); confirmation.settingEl.hidden=true;
+				}));
+			action(area,t('historyCleanup.preview'),async()=>{
+				if(!live()||busy) return;
+				const version=++generation; plan=undefined; confirmation.settingEl.hidden=true;
+				const result=await api.request('GET',`${endpoint}?days=${days}`);
+				if(!live()||generation!==version) return;
+				plan=result;
+				feedback.setText(t('historyCleanup.estimate',{date:new Date(result.cutoff).toLocaleString(locale),revisions:result.revisions,bytes:formatStorageSize(result.bytes)}));
+				confirmation.settingEl.hidden=!result.revisions;
+			});
+			let busy=false;
+			bindAction(confirmation,t('historyCleanup.confirm'),async()=>{
+				if(!live()||!plan||busy) return;
+				const selected=plan; plan=undefined; busy=true; generation++; confirmation.settingEl.hidden=true;
+				try {
+					const result=await api.request('POST',endpoint,{days:selected.days,cutoff:selected.cutoff,token:selected.token,confirm:workspace.id});
+					if(!live()) return;
+					const done=t('historyCleanup.result',{revisions:result.revisions,bytes:formatStorageSize(result.bytes)});
+					this.notify(result.pendingBytes>0?`${done} ${t('historyCleanup.pending',{bytes:formatStorageSize(result.pendingBytes)})}`:done);
+					dialog.close(); await refresh();
+				} catch(error) {
+					if(error.status!==409) throw error;
+					if(live()) feedback.setText(t('historyCleanup.changed'));
+				} finally { busy=false; }
+			});
+		});
+		const onClose=dialog.onClose.bind(dialog);
+		dialog.onClose=()=>{closed=true;generation++;onClose();};
+		dialog.open();
+	}
+	async manageNotebooks(cleanupWorkspace) {
 		let api, lastDeletion, closed = false, revision = 0;
 		const localId = this.data.localId;
 		const dialog = new ChoiceWindow(this.app,t('overview.manageNotebooks'), () => {});
@@ -4503,6 +4557,11 @@ export default class IndependentSync extends Plugin {
 							});
 						}); form.open();
 					});
+					if(edition.edition === 'cn' && result.historyCleanup===true) {
+						const cleanup=()=>this.showHistoryCleanup(api,workspace,()=>valid()&&version===revision,load);
+						bindAction(row,t('historyCleanup.open'),cleanup);
+						if(cleanupWorkspace===workspace.id) { cleanupWorkspace=undefined; cleanup(); }
+					}
 					bindAction(row,t('notebooks.delete'), async () => {
 						formWindow(this.app,`${t('notebooks.deleteTitle')}：${this.workspaceDisplayName(workspace)}`,[
 							{key:'confirm',confirmName:workspace.label,label:t('notebooks.confirmName'),description:t('notebooks.confirmNameHelp')+'\n'+t('notebooks.deleteHelp')},
@@ -4539,13 +4598,14 @@ export default class IndependentSync extends Plugin {
 				const sizeApi = api;
 				for (const { workspace, row, description } of sizeRows) {
 					if (!valid() || version !== revision) return;
-					let size = t('notebooks.sizeUnavailable');
+					let size = t('notebooks.sizeUnavailable'), physical;
 					try {
 						const usage = await sizeApi.request('GET', `workspaces/${encodeURIComponent(workspace.id)}/usage?summary=1`);
 						if (Number.isSafeInteger(usage.logicalBytes) && usage.logicalBytes >= 0) size = formatStorageSize(usage.logicalBytes);
+						if (Number.isSafeInteger(usage.physicalBytes) && usage.physicalBytes >= 0) physical = t('historyCleanup.physical',{size:formatStorageSize(usage.physicalBytes)});
 					} catch { /* A size failure must not disable management of other notebooks. */ }
 					if (!valid() || version !== revision) return;
-					row.setDesc(description(size));
+					row.setDesc([description(size),physical].filter(Boolean).join(' · '));
 				}
 			} catch (error) {
 				if (!valid() || version !== revision) return;
@@ -5823,7 +5883,7 @@ export class IndependentSettings extends PluginSettingTab {
 				...common.filter(item => !header.includes(item)).map(overviewItem),
 				overviewItem(lan),
 			] },
-			...(billing ? [present(billing)] : []),
+			...(billing && (!cnWelcome || plugin.purchaseSession?.()) ? [present(billing)] : []),
 			...(accountConnected ? [fold(t('account.closeGroup'), t('account.closeGroupHelp'), [row(t('account.closeDanger'), setting => {
 				setting.settingEl.classList.add('smart-sync-danger-row');
 				for (const previous of setting.settingEl.querySelectorAll('.smart-sync-account-danger')) previous.remove();

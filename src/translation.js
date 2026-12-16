@@ -218,7 +218,7 @@ function protectedReadingSelection(preview, range) {
 		[...preview.querySelectorAll('.wujie-encrypted, .markdown-embed')].some(area => range.intersectsNode(area));
 }
 
-function registerReadingTranslation(owner, enabled, open) {
+function registerDocumentTranslation(owner, enabled, open) {
 	const workspace = owner.app.workspace;
 	const documents = new Map();
 	let active;
@@ -229,28 +229,30 @@ function registerReadingTranslation(owner, enabled, open) {
 		previous.close?.();
 		previous.anchor.remove();
 	};
-	const readingSelection = doc => {
+	const documentSelection = doc => {
 		const selection = doc.getSelection();
 		if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return;
 		const range = selection.getRangeAt(0);
 		const start = range.startContainer;
-		const preview = (start.nodeType === 1 ? start : start.parentElement)?.closest('.markdown-preview-view');
-		if (!preview?.isConnected || !preview.contains(range.endContainer)) return;
+		const region = (start.nodeType === 1 ? start : start.parentElement)
+			?.closest('.inline-title[contenteditable="true"], .markdown-preview-view');
+		if (!region?.isConnected || !region.contains(range.endContainer)) return;
+		const mode = region.matches('.inline-title') ? 'source' : 'preview';
 		const view = workspace.getLeavesOfType('markdown').map(leaf => leaf.view).find(view =>
-			view?.containerEl?.contains(preview) && view.getMode?.() === 'preview');
+			view?.containerEl?.contains(region) && view.getMode?.() === mode);
 		const text = selectionText(view?.file, selection.toString());
 		if (!text || text.length > selectionLimit) return;
-		if (protectedReadingSelection(preview, range)) return;
-		return { view, file: view.file, preview, text, range };
+		if (protectedReadingSelection(region, range)) return;
+		return { view, file: view.file, region, mode, text, range };
 	};
 	const update = doc => {
 		if (doc.hidden || !enabled()) { if (active?.doc === doc) clear(); return; }
 		const selection = doc.getSelection();
 		if (active?.doc === doc && active.close && active.anchor.contains(selection?.anchorNode)) return;
-		const selected = readingSelection(doc);
+		const selected = documentSelection(doc);
 		if (!selected) { if (active?.doc === doc) clear(); return; }
 		const { range } = selected;
-		if (active?.doc === doc && active.file === selected.file && active.preview === selected.preview &&
+		if (active?.doc === doc && active.file === selected.file && active.region === selected.region &&
 			active.text === selected.text && active.range.compareBoundaryPoints(0, range) === 0 &&
 			active.range.compareBoundaryPoints(2, range) === 0) return;
 		clear();
@@ -275,8 +277,8 @@ function registerReadingTranslation(owner, enabled, open) {
 		active = candidate;
 		trigger.addEventListener('pointerdown', event => event.preventDefault());
 		trigger.addEventListener('click', () => {
-			if (active !== candidate || !enabled() || !candidate.preview.isConnected ||
-				candidate.view.file !== candidate.file || candidate.view.getMode() !== 'preview') return clear();
+			if (active !== candidate || !enabled() || !candidate.region.isConnected ||
+				candidate.view.file !== candidate.file || candidate.view.getMode() !== candidate.mode) return clear();
 			if (Platform.isMobile) { clear(); open(candidate.text); }
 			else candidate.close = open(candidate.text, anchor, trigger);
 		});
@@ -431,8 +433,8 @@ export function registerNoteTranslation(owner) {
 		if (focusPanel) panel.querySelector('.smart-sync-translation-dismiss')?.focus();
 		return closePanel;
 	};
-	const clearReading = registerReadingTranslation(owner, enabled, open);
-	const closeAll = () => { clearReading(); close(); };
+	const clearDocumentSelection = registerDocumentTranslation(owner, enabled, open);
+	const closeAll = () => { clearDocumentSelection(); close(); };
 	owner.addCommand({
 		id: 'translate-selection', name: title,
 		editorCheckCallback(checking, editor, info) {
@@ -462,7 +464,7 @@ export function registerNoteTranslation(owner) {
 			menu.addItem(item => item.setTitle(title).setIcon('languages').onClick(() => {
 				closeMenu();
 				if (view.file !== file || view.getMode?.() !== 'preview' || !preview.isConnected) return;
-				clearReading();
+				clearDocumentSelection();
 				open(selected);
 			}));
 		},

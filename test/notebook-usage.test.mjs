@@ -63,3 +63,29 @@ test('refreshing while capacity is pending cannot update detached rows with old 
  assert.equal(oldRow.desc,before);const current=dialog.contentEl.settings.find(row=>row.name==='a');assert.match(current.desc,/1 GB/);
  dialog.close();
 });
+
+test('dated cleanup opens for the requested vault, requires a fresh preview, and submits the selected cutoff',async()=>{
+  const calls=[];
+  const plugin=fixture(async (method,route,input)=>{
+    calls.push({method,route,input});
+    if(route.includes('/usage?')) return {logicalBytes:0,physicalBytes:5*1024**3};
+    if(method==='GET') return {days:Number(route.split('=')[1]),cutoff:1234,bytes:1024,revisions:2,token:'synthetic-preview'};
+    return {bytes:1024,revisions:2,pendingBytes:0};
+  });
+  plugin.notify=()=>{};
+  const api=await plugin.accountApi();
+  api.workspaces=async()=>({historyCleanup:true,workspaces:[{id:'a',label:'a'},{id:'b',label:'b'}]});
+  const parent=await plugin.manageNotebooks('b');
+  const cleanup=modals.at(-1), controls=cleanup.contentEl.settings.flatMap(row=>row.controls);
+  assert.match(cleanup.heading,/清理历史版本.*b/);
+  const [days]=controls.filter(control=>control.kind==='dropdown');
+  assert.deepEqual(Object.keys(days.options),['7','30','60','90']);
+  const preview=controls.find(control=>control.text==='预览清理');
+  const confirm=controls.find(control=>control.text==='永久删除这些历史版本');
+  await confirm.click(); assert.ok(!calls.some(call=>call.method==='POST'));
+  days.change('60'); await preview.click(); days.change('90');
+  await confirm.click(); assert.ok(!calls.some(call=>call.method==='POST'));
+  await preview.click(); await confirm.click();
+  assert.deepEqual(calls.filter(call=>call.method==='POST'),[{method:'POST',route:'workspaces/b/maintenance/history',input:{days:90,cutoff:1234,token:'synthetic-preview',confirm:'b'}}]);
+  parent.close();
+});

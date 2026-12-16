@@ -1,10 +1,8 @@
 # 无界同步（Wujie Sync）国内版
 
-Wujie Sync is an Obsidian plugin for users in China. It synchronizes notes and attachments across devices with client-side encryption. It also supports password-protected notes and editing Word documents (.docx) inside Obsidian.
-
 面向中国用户的 Obsidian 同步插件。插件 ID：`wujie-sync`。本仓库提供国内版源码快照、安装包、使用说明及更新记录。
 
-当前版本：**1.1.16**（2026-12-07，正式版）。同步 Word 文件。文档编辑可安装[Smart Word](https://user.wujiesync.cc/download/smart-word/stable/1.0.1/smart-word-1.0.1.zip)。
+当前版本：**1.1.17**（正式版）。新增按日期清理云端历史版本与存储上限提示。
 
 **专业云存储，笔记加密存放。**
 
@@ -159,7 +157,7 @@ Wujie Sync is an Obsidian plugin for users in China. It synchronizes notes and a
 
 已通过 BRAT 安装的用户，可继续使用仓库 `adventurer2008/obsidian-smart-sync-release-cn` 更新。手动安装及文件校验见[操作手册](USER-GUIDE.md#手动安装)。
 
-## 当前版本：1.1.16（2026-12-07）
+## 当前版本：1.1.17（2026-12-16）
 
 购买、续费和订单查看统一使用独立支付入口；用户网页与下载使用当前入口，旧链接停止服务且不跳转。同步、加密、文件原始修改时间及现有设备配置保持。详见[更新说明](RELEASE-NOTES.md)。
 
@@ -171,7 +169,3 @@ Wujie Sync is an Obsidian plugin for users in China. It synchronizes notes and a
 | <img src="assets/wujie-sync-wechat-public.png" width="180" alt="公众号二维码"> | <img src="assets/wujie-sync-xiaohongshu.png" width="180" alt="小红书二维码"> |
 
 扫码关注或反馈问题。请勿发送登录密钥、加密口令或私人笔记。
-
-## EPUB 阅读
-
-将无 DRM 的 EPUB 2/3 放到库中后点击文件，或选择「用同步插件阅读 EPUB」。支持 48 MiB 以内的可重排电子书，已打开的标签页可恢复本机阅读章节。
